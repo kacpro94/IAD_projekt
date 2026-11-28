@@ -154,10 +154,7 @@ def main():
             print("Brak nowych danych do załadowania -- pomijam.")
             continue
 
-        # Metadane techniczne warstwy Landing / Bronze
-        df["_loaded_at"] = pd.Timestamp.now(tz="UTC")
-        df["_load_mode"] = mode
-
+      
         job = load_to_bigquery(bq_client, df, table_ref, mode)
         print(f"Załadowano {job.output_rows} wierszy do {table_ref}")
 
