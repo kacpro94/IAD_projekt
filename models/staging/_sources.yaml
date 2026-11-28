@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: courier_landing
+    database: courierdatawarehouse
+    schema: courier_landing
+    tables:
+      - name: branches
+      - name: couriers
+      - name: customers
+      - name: shipment_events
+      - name: shipment_statuses
+      - name: shipments
