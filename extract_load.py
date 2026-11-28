@@ -4,6 +4,7 @@ Extract & Load: Neon (PostgreSQL) -> BigQuery
 Ten skrypt jest uruchamiany przez GitHub Actions (patrz .github/workflows/load.yml).
 Zmienne środowiskowe (NEON_CONNECTION_STRING, BQ_PROJECT_ID, BQ_DATASET)
 są ustawiane w kroku workflow, na podstawie GitHub Secrets.
+Opcjonalna zmienna FORCE_FULL_REFRESH=true wymusza pełne przeładowanie wszystkich tabel.
 """
 
 import os
@@ -13,13 +14,43 @@ from google.cloud import bigquery
 
 # ============================================================
 # KONFIGURACJA -- lista tabel do załadowania
+# Kolejność jest zgodna z hierarchią kluczy obcych (FK):
+# najpierw słowniki i wymiary nadrzędne, potem tabele podrzędne.
 # ============================================================
 
 NEON_CONNECTION_STRING = os.environ["NEON_CONNECTION_STRING"]
 BQ_PROJECT_ID = os.environ["BQ_PROJECT_ID"]
 BQ_DATASET = os.environ["BQ_DATASET"]
+FORCE_FULL_REFRESH = os.getenv("FORCE_FULL_REFRESH", "false").lower() == "true"
 
 TABLES_CONFIG = [
+    # 1. Tabele słownikowe (nadrzędne)
+    {
+        "source_table": "shipment_statuses",
+        "bq_table": "shipment_statuses",
+        "load_mode": "full_refresh",
+        "incremental_column": None,
+    },
+    {
+        "source_table": "branches",
+        "bq_table": "branches",
+        "load_mode": "full_refresh",
+        "incremental_column": None,
+    },
+    # 2. Tabele wymiarów ze śledzeniem zmian (baza pod SCD 1 i SCD 2 w dbt)
+    {
+        "source_table": "couriers",
+        "bq_table": "couriers",
+        "load_mode": "incremental",
+        "incremental_column": "updated_at",
+    },
+    {
+        "source_table": "customers",
+        "bq_table": "customers",
+        "load_mode": "incremental",
+        "incremental_column": "updated_at",
+    },
+    # 3. Tabele transakcyjne / zdarzeniowe (podrzędne, posiadające FK)
     {
         "source_table": "shipments",
         "bq_table": "shipments",
@@ -30,31 +61,7 @@ TABLES_CONFIG = [
         "source_table": "shipment_events",
         "bq_table": "shipment_events",
         "load_mode": "incremental",
-        "incremental_column": "created_at",  # zweryfikuj nazwę kolumny w Neon
-    },
-    {
-        "source_table": "branches",
-        "bq_table": "branches",
-        "load_mode": "full_refresh",
-        "incremental_column": None,
-    },
-    {
-        "source_table": "couriers",
-        "bq_table": "couriers",
-        "load_mode": "full_refresh",
-        "incremental_column": None,
-    },
-    {
-        "source_table": "customers",
-        "bq_table": "customers",
-        "load_mode": "full_refresh",
-        "incremental_column": None,
-    },
-    {
-        "source_table": "shipment_statuses",
-        "bq_table": "shipment_statuses",
-        "load_mode": "full_refresh",
-        "incremental_column": None,
+        "incremental_column": "created_at",
     },
 ]
 
@@ -123,10 +130,13 @@ def load_to_bigquery(
 def main():
     bq_client = bigquery.Client()
 
+    if FORCE_FULL_REFRESH:
+        print("=== TRYB FORCE_FULL_REFRESH AKTYWNY: wszystkie tabele zostaną nadpisane ===")
+
     for cfg in TABLES_CONFIG:
         src = cfg["source_table"]
         bq_tbl = cfg["bq_table"]
-        mode = cfg["load_mode"]
+        mode = "full_refresh" if FORCE_FULL_REFRESH else cfg["load_mode"]
         inc_col = cfg["incremental_column"]
         table_ref = f"{BQ_PROJECT_ID}.{BQ_DATASET}.{bq_tbl}"
 
@@ -143,6 +153,10 @@ def main():
         if df.empty:
             print("Brak nowych danych do załadowania -- pomijam.")
             continue
+
+        # Metadane techniczne warstwy Landing / Bronze
+        df["_loaded_at"] = pd.Timestamp.now(tz="UTC")
+        df["_load_mode"] = mode
 
         job = load_to_bigquery(bq_client, df, table_ref, mode)
         print(f"Załadowano {job.output_rows} wierszy do {table_ref}")
