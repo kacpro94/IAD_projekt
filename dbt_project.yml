@@ -23,11 +23,12 @@ models:
       +materialized: view
     silver:
       +schema: courier_silver
-      scd1:
-        +materialized: table
-      scd2:
-        +materialized: table
-      scd2_user_friendly:
+      +materialized: table
+      util_calendar:
+        +materialized: view
+      scd2_customers_daily:
+        +materialized: view
+      scd2_couriers_daily:
         +materialized: view
     gold:
       +schema: courier_gold

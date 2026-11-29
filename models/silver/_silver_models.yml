@@ -1,0 +1,239 @@
+version: 2
+
+models:
+  # ============================================================
+  # PODWARSTWA SCD 1 (Deduplikacja do najnowszej wersji rekordu)
+  # ============================================================
+
+  - name: scd1_shipment_statuses
+    description: Zdeduplikowany słownik statusów przesyłek (SCD Type 1).
+    columns:
+      - name: status_id
+        description: Unikalny klucz główny statusu przesyłki.
+        tests:
+          - unique
+          - not_null
+      - name: status_name
+        description: Unikalna nazwa statusu.
+        tests:
+          - unique
+          - not_null
+
+  - name: scd1_branches
+    description: Zdeduplikowana tabela oddziałów firmy kurierskiej (SCD Type 1).
+    columns:
+      - name: branch_id
+        description: Unikalny klucz główny oddziału.
+        tests:
+          - unique
+          - not_null
+      - name: branch_name
+        tests:
+          - not_null
+      - name: city
+        tests:
+          - not_null
+      - name: region_code
+        tests:
+          - not_null
+
+  - name: scd1_shipments
+    description: Zdeduplikowana tabela przesyłek z aktualnym statusem i parametrami (SCD Type 1).
+    columns:
+      - name: shipment_id
+        description: Unikalny klucz główny przesyłki.
+        tests:
+          - unique
+          - not_null
+      - name: tracking_number
+        description: Unikalny numer listu przewozowego.
+        tests:
+          - unique
+          - not_null
+      - name: sender_id
+        description: Klucz obcy nadawcy przesyłki.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('scd2_customers')
+                field: customer_id
+      - name: receiver_id
+        description: Klucz obcy odbiorcy przesyłki.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('scd2_customers')
+                field: customer_id
+      - name: courier_id
+        description: Klucz obcy przypisanego kuriera (opcjonalny przed przydzieleniem).
+        tests:
+          - relationships:
+              arguments:
+                to: ref('scd2_couriers')
+                field: courier_id
+      - name: branch_id
+        description: Klucz obcy oddziału obsługującego.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('scd1_branches')
+                field: branch_id
+      - name: status_id
+        description: Klucz obcy aktualnego statusu przesyłki.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('scd1_shipment_statuses')
+                field: status_id
+      - name: weight_kg
+        tests:
+          - not_null
+      - name: shipping_cost
+        tests:
+          - not_null
+
+  - name: scd1_shipment_events
+    description: Zdeduplikowana tabela zdarzeń w historii obsługi przesyłek (SCD Type 1).
+    columns:
+      - name: event_id
+        description: Unikalny klucz główny zdarzenia.
+        tests:
+          - unique
+          - not_null
+      - name: shipment_id
+        description: Klucz obcy przesyłki.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('scd1_shipments')
+                field: shipment_id
+      - name: status_id
+        description: Klucz obcy statusu przypisanego w zdarzeniu.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('scd1_shipment_statuses')
+                field: status_id
+      - name: courier_id
+        description: Klucz obcy kuriera (opcjonalny dla zdarzeń systemowych).
+        tests:
+          - relationships:
+              arguments:
+                to: ref('scd2_couriers')
+                field: courier_id
+      - name: branch_id
+        description: Klucz obcy oddziału, w którym zarejestrowano zdarzenie.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('scd1_branches')
+                field: branch_id
+      - name: event_type
+        tests:
+          - not_null
+      - name: event_time
+        tests:
+          - not_null
+
+  # ============================================================
+  # PODWARSTWA SCD 2 (Historia zmian z metadanymi valid_from / valid_to)
+  # ============================================================
+
+  - name: scd2_customers
+    description: Wymiar klientów z pełną historią zmian atrybutów (SCD Type 2).
+    columns:
+      - name: customer_sk
+        description: Klucz zastępczy (surrogate key) identyfikujący konkretną wersję historyczną klienta.
+        tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Klucz biznesowy klienta (może występować wielokrotnie dla różnych wersji w czasie).
+        tests:
+          - not_null
+      - name: valid_from
+        description: Znacznik czasu rozpoczęcia obowiązywania wersji rekordu.
+        tests:
+          - not_null
+      - name: valid_to
+        description: Znacznik czasu zakończenia obowiązywania wersji (NULL dla wersji aktualnej).
+      - name: is_current
+        description: Flaga logiczna wskazująca, czy wersja jest aktualnie obowiązująca.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+
+  - name: scd2_couriers
+    description: Wymiar kurierów z pełną historią zmian atrybutów (SCD Type 2).
+    columns:
+      - name: courier_sk
+        description: Klucz zastępczy (surrogate key) identyfikujący konkretną wersję historyczną kuriera.
+        tests:
+          - unique
+          - not_null
+      - name: courier_id
+        description: Klucz biznesowy kuriera (może występować wielokrotnie dla różnych wersji w czasie).
+        tests:
+          - not_null
+      - name: branch_id
+        description: Klucz obcy oddziału przypisania kuriera.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('scd1_branches')
+                field: branch_id
+      - name: valid_from
+        description: Znacznik czasu rozpoczęcia obowiązywania wersji rekordu.
+        tests:
+          - not_null
+      - name: valid_to
+        description: Znacznik czasu zakończenia obowiązywania wersji (NULL dla wersji aktualnej).
+      - name: is_current
+        description: Flaga logiczna wskazująca, czy wersja jest aktualnie obowiązująca.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [true, false]
+                quote: false
+
+  # ============================================================
+  # PODWARSTWA USER-FRIENDLY SCD 2 (Rozszerzenie o zakres dat)
+  # ============================================================
+
+  - name: util_calendar
+    description: Kalendarz pomocniczy generujący ciągły zakres dat do rozwijania tabel SCD 2.
+    columns:
+      - name: report_date
+        description: Data kalendarzowa (ziarno dzienne).
+        tests:
+          - unique
+          - not_null
+
+  - name: scd2_customers_daily
+    description: User-friendly wersja SCD 2 klientów rozszerzona o każdy dzień obowiązywania wersji.
+    columns:
+      - name: report_date
+        description: Data raportowa umożliwiająca bezpośrednie filtrowanie stanu historycznego.
+      - name: customer_id
+      - name: customer_sk
+
+
+  - name: scd2_couriers_daily
+    description: User-friendly wersja SCD 2 kurierów rozszerzona o każdy dzień obowiązywania wersji.
+    columns:
+      - name: report_date
+        description: Data raportowa umożliwiająca bezpośrednie filtrowanie stanu historycznego.
+      - name: courier_id
+      - name: courier_sk
