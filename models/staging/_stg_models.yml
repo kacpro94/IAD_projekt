@@ -1,0 +1,221 @@
+version: 2
+
+models:
+  - name: stg_shipment_statuses
+    description: Słownik statusów przesyłek (ładowanie full_refresh, 1:1 ze źródłem).
+    columns:
+      - name: status_id
+        description: Klucz główny statusu przesyłki.
+        tests:
+          - unique
+          - not_null
+      - name: status_name
+        description: Unikalna nazwa statusu przesyłki.
+        tests:
+          - unique
+          - not_null
+      - name: description
+        description: Opis znaczenia statusu (kolumna opcjonalna).
+      - name: created_at
+        description: Data utworzenia rekordu w źródle.
+        tests:
+          - not_null
+      - name: updated_at
+        description: Data ostatniej modyfikacji rekordu w źródle.
+        tests:
+          - not_null
+
+  - name: stg_branches
+    description: Oddziały firmy kurierskiej (ładowanie full_refresh, 1:1 ze źródłem).
+    columns:
+      - name: branch_id
+        description: Klucz główny oddziału.
+        tests:
+          - unique
+          - not_null
+      - name: branch_name
+        description: Nazwa oddziału.
+        tests:
+          - not_null
+      - name: city
+        description: Miasto lokalizacji oddziału.
+        tests:
+          - not_null
+      - name: address
+        description: Dokładny adres oddziału (kolumna opcjonalna).
+      - name: region_code
+        description: Kod regionu ISO (np. PL-DS, PL-MZ).
+        tests:
+          - not_null
+      - name: created_at
+        description: Data utworzenia rekordu w źródle.
+        tests:
+          - not_null
+      - name: updated_at
+        description: Data ostatniej modyfikacji rekordu w źródle.
+        tests:
+          - not_null
+
+  - name: stg_couriers
+    description: Surowe wersje rekordów kurierów (ładowanie incremental — może zawierać wiele wersji tego samego courier_id).
+    columns:
+      - name: courier_id
+        description: Identyfikator kuriera z systemu źródłowego.
+        tests:
+          - not_null
+      - name: full_name
+        description: Imię i nazwisko kuriera.
+        tests:
+          - not_null
+      - name: email
+        description: Adres e-mail kuriera (kolumna opcjonalna).
+      - name: phone
+        description: Numer telefonu kuriera (kolumna opcjonalna).
+      - name: branch_id
+        description: Klucz obcy wskazujący na oddział przypisania kuriera (branches.branch_id).
+        tests:
+          - not_null
+      - name: employment_status
+        description: Status zatrudnienia kuriera.
+        tests:
+          - not_null
+      - name: created_at
+        description: Data utworzenia rekordu w źródle.
+        tests:
+          - not_null
+      - name: updated_at
+        description: Znacznik czasu modyfikacji używany do wersjonowania SCD 1 i SCD 2.
+        tests:
+          - not_null
+
+  - name: stg_customers
+    description: Surowe wersje rekordów klientów (ładowanie incremental — może zawierać wiele wersji tego samego customer_id).
+    columns:
+      - name: customer_id
+        description: Identyfikator klienta z systemu źródłowego.
+        tests:
+          - not_null
+      - name: full_name
+        description: Imię i nazwisko klienta.
+        tests:
+          - not_null
+      - name: email
+        description: Adres e-mail klienta.
+        tests:
+          - not_null
+      - name: phone
+        description: Numer telefonu klienta (kolumna opcjonalna).
+      - name: city
+        description: Miasto klienta (kolumna opcjonalna).
+      - name: address
+        description: Adres zamieszkania/dostawy klienta (kolumna opcjonalna).
+      - name: region_code
+        description: Kod regionu klienta.
+        tests:
+          - not_null
+      - name: created_at
+        description: Data utworzenia rekordu w źródle.
+        tests:
+          - not_null
+      - name: updated_at
+        description: Znacznik czasu modyfikacji używany do wersjonowania SCD 1 i SCD 2.
+        tests:
+          - not_null
+
+  - name: stg_shipments
+    description: Surowe wersje rekordów przesyłek (ładowanie incremental po updated_at).
+    columns:
+      - name: shipment_id
+        description: Identyfikator przesyłki z systemu źródłowego.
+        tests:
+          - not_null
+      - name: tracking_number
+        description: Numer listu przewozowego.
+        tests:
+          - not_null
+      - name: sender_id
+        description: Klucz obcy nadawcy wskazujący na customers.customer_id.
+        tests:
+          - not_null
+      - name: receiver_id
+        description: Klucz obcy odbiorcy wskazujący na customers.customer_id.
+        tests:
+          - not_null
+      - name: courier_id
+        description: Klucz obcy przypisanego kuriera (couriers.courier_id) — może być NULL przed przydzieleniem kuriera.
+      - name: branch_id
+        description: Klucz obcy oddziału obsługującego (branches.branch_id).
+        tests:
+          - not_null
+      - name: status_id
+        description: Klucz obcy aktualnego statusu (shipment_statuses.status_id).
+        tests:
+          - not_null
+      - name: region_code
+        description: Kod regionu przesyłki.
+        tests:
+          - not_null
+      - name: weight_kg
+        description: Waga przesyłki w kilogramach.
+        tests:
+          - not_null
+      - name: shipping_cost
+        description: Koszt nadania przesyłki.
+        tests:
+          - not_null
+      - name: expected_delivery_at
+        description: Planowany czas doręczenia (kolumna opcjonalna).
+      - name: delivered_at
+        description: Rzeczywisty czas doręczenia (NULL dla przesyłek w trakcie realizacji).
+      - name: created_at
+        description: Data utworzenia przesyłki w źródle.
+        tests:
+          - not_null
+      - name: updated_at
+        description: Data ostatniej aktualizacji przesyłki w źródle.
+        tests:
+          - not_null
+
+  - name: stg_shipment_events
+    description: Zdarzenia w historii obsługi przesyłek (ładowanie incremental po created_at).
+    columns:
+      - name: event_id
+        description: Identyfikator zdarzenia z systemu źródłowego.
+        tests:
+          - not_null
+      - name: shipment_id
+        description: Klucz obcy przesyłki (shipments.shipment_id).
+        tests:
+          - not_null
+      - name: status_id
+        description: Klucz obcy statusu przypisanego w danym zdarzeniu (shipment_statuses.status_id).
+        tests:
+          - not_null
+      - name: courier_id
+        description: Klucz obcy kuriera rejestrującego zdarzenie (opcjonalny dla zdarzeń systemowych/sortowni).
+      - name: branch_id
+        description: Klucz obcy oddziału, w którym zarejestrowano zdarzenie (branches.branch_id).
+        tests:
+          - not_null
+      - name: event_type
+        description: Typ zdarzenia operacyjnego.
+        tests:
+          - not_null
+      - name: event_description
+        description: Szczegółowy opis zdarzenia (kolumna opcjonalna).
+      - name: event_time
+        description: Czas wystąpienia zdarzenia w systemie operacyjnym.
+        tests:
+          - not_null
+      - name: region_code
+        description: Kod regionu zdarzenia.
+        tests:
+          - not_null
+      - name: created_at
+        description: Czas zapisu zdarzenia w bazie źródłowej.
+        tests:
+          - not_null
+      - name: updated_at
+        description: Czas aktualizacji rekordu zdarzenia w bazie źródłowej.
+        tests:
+          - not_null
